@@ -45,6 +45,18 @@
 
 Feladatok követése: **[Project tábla](https://github.com/users/szondia/projects/4)**
 
+## 📁 Mappák
+
+| Mappa | Tartalom | Felelős |
+|---|---|---|
+| `api/` | MeetingNotesAPI (.NET 10) | Ákos |
+| `web/` | HTML5 webkliens | Gábor |
+| `android/` | Kotlin Android app | Patrik |
+| `omegaai/` | AI-szolgáltatás (nem módosítjuk) | – |
+| `docs/` | Terv, tesztek, képek, [hozzájárulás](docs/hozzajarulas.md) | Péter |
+
+> 🔐 A titkos beállítások (`api/MeetingNotesAPI/private/`) **nincsenek** a repóban. Mindenki a `private.example/` mintából hozza létre a sajátját.
+
 ## 🔀 Munkaszabályok
 
 - Saját ágon dolgozz: `backend`, `web-ui`, `android`, `docs`
