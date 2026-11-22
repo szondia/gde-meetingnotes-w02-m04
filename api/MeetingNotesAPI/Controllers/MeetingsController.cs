@@ -58,7 +58,9 @@ public sealed class MeetingsController(OmegaAiGateway omega, IOptions<MeetingOpt
         // TANANYAG – Megnyitjuk a feltöltött fájlt olvasható streamként, így nem alakítjuk teljes stringgé vagy base64 adattá.
         var audio = new StreamContent(body.Audio.OpenReadStream());
         // TANANYAG – A Content-Type fejléc megadása segíti a hangformátum helyes továbbítását.
-        audio.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+        // TANANYAG – A MediaTypeHeaderValue konstruktora nem fogad el paramétert (pl. "audio/webm;codecs=opus"),
+        // csak a statikus Parse metódus; a böngésző MediaRecorder viszont tipikusan ilyen paraméteres típust küld.
+        audio.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(
             // TANANYAG – Ha a kliens audio/* MIME-típust küldött, megtartjuk, különben általános octet-streamet használunk.
             body.Audio.ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? body.Audio.ContentType : "application/octet-stream");
         // Azonosítás a hitelesített felhasználó alapján történik, külön tenantadat nélkül.
