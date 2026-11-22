@@ -1,0 +1,44 @@
+# --- .NET ---
+**/bin/
+**/obj/
+**/publish/
+.vs/
+*.user
+*.suo
+
+# --- Titkok, helyi adatok (SOHA ne kerüljön fel!) ---
+**/private/
+**/meetingnotes.auth.json
+**/meetingnotes.secrets.json
+**/dpkeys*/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+.env
+**/config/api-key.txt
+**/config/settings.json
+
+# --- Android ---
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+captures/
+
+# --- Python (OmegaAI) ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- Hangfelvételek ---
+*.wav
+*.mp3
+*.m4a
+*.ogg
