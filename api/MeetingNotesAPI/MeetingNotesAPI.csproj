@@ -32,6 +32,9 @@
     <Content Update="private\**\*" CopyToPublishDirectory="Never" />
     <!-- TANANYAG: A scripts mappát a később szerveren is használható szkriptekkel megtartjuk. -->
     <None Update="scripts\**\*" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Fejlesztői teszt-adat szkript: élesben tilos, soha nem kerülhet publish mappába. -->
+    <None Update="scripts\dev_seed_meetings.ps1" CopyToPublishDirectory="Never" />
+    <None Update="scripts\dev_seed_meetings.py" CopyToPublishDirectory="Never" />
     <!-- Felhasznalo-letrehozo BAT-ok a publish gyokerbe is bekerulnek. -->
     <None Update="09_UJ_FELHASZNALO.bat" CopyToPublishDirectory="PreserveNewest" />
     <None Update="10_LOGIN_TESZT.bat" CopyToPublishDirectory="PreserveNewest" />
