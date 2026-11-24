@@ -65,10 +65,22 @@ már létező fejlesztői adatbázisokon.
 | `DELETE` | `/api/meetings/{id}/tags/{tagId}` | Hozzárendelés levétele | — |
 | `GET` | `/api/meetings?tagId={id}` | Saját megbeszélések szűrése egy címkére | — |
 
-**3 kötelező teszt lefedettsége:**
+**3 kötelező teszt lefedettsége** (képernyőképek: [`docs/kepek/`](../../docs/kepek)):
+
 1. *Új címke újraindítás után is megmarad* — SQLite-ban tárolva, nem memóriában.
+   [Lista újraindítás előtt](../../docs/kepek/06_cimkelista_ujrainditas_elott.jpg) ·
+   [Lista újraindítás után, `time` mező `Z` (UTC) jelöléssel](../../docs/kepek/07_ujrainditas_utan_megmaradt.jpg)
 2. *Azonos címke kétszer mentve nem duplikálódik* — `(OwnerId, Name)` egyedi index + alkalmazásbeli, kis/nagybetű-független ellenőrzés → `409 Conflict`.
+   [Létrehozás, `201`](../../docs/kepek/03_cimke_letrehozas_201.jpg) ·
+   [Duplikáció tiltva, `409`](../../docs/kepek/04_duplikacio_tiltva_409.jpg)
 3. *Más felhasználó címkéjét nem lehet módosítani* — `PUT` és `DELETE` is `403 Forbidden`-t ad, ha a címke létezik, de nem a hívóé.
+   [Másik felhasználóval bejelentkezve](../../docs/kepek/08_masik_felhasznalo_bejelentkezve.jpg) ·
+   [Átnevezés idegen címkén, `403`](../../docs/kepek/09_masik_cimkeje_modositas_403.jpg) ·
+   [Törlés idegen címkén, `403`](../../docs/kepek/10_masik_cimkeje_torles_403.jpg)
+
+**Egyéb képek:** [Tags végpontok áttekintése](../../docs/kepek/01_swagger_tags_vegpontok.jpg) ·
+[Hozzárendelés végpontok áttekintése](../../docs/kepek/02_swagger_hozzarendeles_vegpontok.jpg) ·
+[Hozzárendelés sikeres, `200`](../../docs/kepek/05_hozzarendeles_200.jpg)
 
 ## FONTOS a régebbi felhasználókhoz
 
