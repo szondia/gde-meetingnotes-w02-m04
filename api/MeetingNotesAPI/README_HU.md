@@ -61,9 +61,9 @@ már létező fejlesztői adatbázisokon.
 | `POST` | `/api/tags` | Új címke (`{ "name": "..." }`) | `400` üres/>30 karakter név, `409` ha már létezik saját azonos nevű címke (kis/nagybetű-független) |
 | `PUT` | `/api/tags/{id}` | Átnevezés | `400` érvénytelen név, `403` más felhasználó címkéje, `404` nincs ilyen, `409` névütközés |
 | `DELETE` | `/api/tags/{id}` | Törlés (a hozzárendeléseivel együtt) | `403` más felhasználó címkéje, `404` nincs ilyen |
-| `POST` | `/api/meetings/{id}/tags` | Saját címke hozzárendelése egy saját megbeszéléshez (`{ "tagId": "..." }`) | `404` ha a megbeszélés vagy a címke nem a sajátod |
+| `POST` | `/api/meetings/{id}/tags` | Saját címke hozzárendelése egy saját megbeszéléshez (`{ "tagId": "..." }`) | `400` hiányzó `tagId`, `404` ha a megbeszélés vagy a címke nem a sajátod |
 | `DELETE` | `/api/meetings/{id}/tags/{tagId}` | Hozzárendelés levétele | — |
-| `GET` | `/api/meetings?tagId={id}` | Saját megbeszélések szűrése egy címkére | — |
+| `GET` | `/api/meetings?tagId={id}` | Saját megbeszélések listája (szűrhető egy adott címkére); minden elem tartalmaz egy `tags: [{ id, name }]` mezőt a hozzá rendelt saját címkékkel | — |
 
 **3 kötelező teszt lefedettsége** (képernyőképek: [`docs/kepek/`](../../docs/kepek)):
 

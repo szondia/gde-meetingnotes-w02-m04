@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using MeetingNotesAPI.Identity;
 using MeetingNotesAPI.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -15,9 +14,28 @@ namespace MeetingNotesAPI.Controllers;
 [Route("api/tags")]
 public sealed class TagsController(MeetingNotesAuthDbContext db) : ControllerBase
 {
+    // MIÉRT: nincs [Required]/[MaxLength] a mezőkön, mert az [ApiController] automatikus
+    // modellvalidációja a mi kódunk előtt futna le, és a keretrendszer alapértelmezett,
+    // angol nyelvű ValidationProblemDetails-t adna vissza a saját {"error": "..."} formánk helyett.
+    // Emiatt a Name-et kézzel, egységesen validáljuk (lásd ValidateName lejjebb).
+    // MIÉRT: string? (nem sima string), mert egy nem nullable rekord-paraméter hiányzó JSON
+    // mezőnél magától a keretrendszertől ("The Name field is required.") kapna automatikus,
+    // a mi formánktól eltérő hibát, még az attribútumok eltávolítása után is.
+    public sealed record CreateTagRequest(string? Name);
+    public sealed record RenameTagRequest(string? Name);
+
+    private const int MaxNameLength = 30;
+
     // MIÉRT: a 30 karakteres korlát a projektterv explicit validációs szabálya (üres vagy >30 karakter → 400).
-    public sealed record CreateTagRequest([Required, MaxLength(30)] string Name);
-    public sealed record RenameTagRequest([Required, MaxLength(30)] string Name);
+    private static IResult? ValidateName(string? rawName, out string name)
+    {
+        name = (rawName ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            return Results.Json(new { error = "A címke neve nem lehet üres." }, statusCode: 400);
+        if (name.Length > MaxNameLength)
+            return Results.Json(new { error = $"A címke neve legfeljebb {MaxNameLength} karakter lehet." }, statusCode: 400);
+        return null;
+    }
 
     /// <summary>Saját címkék listája.</summary>
     [HttpGet]
@@ -34,12 +52,10 @@ public sealed class TagsController(MeetingNotesAuthDbContext db) : ControllerBas
 
     /// <summary>Új címke létrehozása. Azonos nevű saját címke esetén 409-et ad, nem duplikál.</summary>
     [HttpPost]
-    public async Task<IResult> Create(CreateTagRequest request, CancellationToken ct)
+    public async Task<IResult> Create(CreateTagRequest? request, CancellationToken ct)
     {
         var user = RequestClient.Get(HttpContext);
-        var name = request.Name.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-            return Results.BadRequest(new { error = "A címke neve nem lehet üres." });
+        if (ValidateName(request?.Name, out var name) is { } invalid) return invalid;
 
         var dup = await FindDuplicateAsync(user.OwnerId, name, excludeId: null, ct);
         if (dup is not null)
@@ -61,7 +77,7 @@ public sealed class TagsController(MeetingNotesAuthDbContext db) : ControllerBas
 
     /// <summary>Saját címke átnevezése. Más felhasználó címkéjénél 403, ütköző saját névnél 409.</summary>
     [HttpPut("{id}")]
-    public async Task<IResult> Rename(string id, RenameTagRequest request, CancellationToken ct)
+    public async Task<IResult> Rename(string id, RenameTagRequest? request, CancellationToken ct)
     {
         var user = RequestClient.Get(HttpContext);
         var tag = await db.Tags.FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -69,9 +85,7 @@ public sealed class TagsController(MeetingNotesAuthDbContext db) : ControllerBas
         if (tag.OwnerId != user.OwnerId)
             return Results.Json(new { error = "Ez nem a saját címkéd." }, statusCode: 403);
 
-        var name = request.Name.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-            return Results.BadRequest(new { error = "A címke neve nem lehet üres." });
+        if (ValidateName(request?.Name, out var name) is { } invalid) return invalid;
 
         var dup = await FindDuplicateAsync(user.OwnerId, name, excludeId: id, ct);
         if (dup is not null)
