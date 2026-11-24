@@ -43,6 +43,7 @@
   };
   const state = {
     session: null, view: 'dashboard', currentJob: null, currentJobId: null,
+	tags: [],
     lastSegments: [], transcript: '', summary: '', suggestions: {}, approvedNames: {},
     people: [], selectedPersonId: null, chosenMeetingFile: null, recordedSampleFile: null,
     recorder: null, recordTarget: null, mediaStream: null, audioContext: null, analyser: null,
@@ -52,7 +53,7 @@
     clipAudio:null, clipUrl:null, voiceConsent:false, autoEnrollTimer:null,
     status: { omega: false, queue: null, device: null }
   };
-  const titles = {dashboard:'Áttekintés', new:'Új megbeszélés', results:'Átiratok és összesítők', people:'Beszélőprofilok', system:'Rendszerállapot'};
+  const titles = {dashboard: 'Áttekintés',new: 'Új megbeszélés',results: 'Átiratok és összesítők',tags: 'Címkék',people: 'Beszélőprofilok',system: 'Rendszerállapot'};
 
   function toast(message, kind = 'success') {
     const el = document.createElement('div');
@@ -301,6 +302,7 @@
     $('breadcrumbCurrent').textContent = titles[view];
     $('sidebar').classList.remove('is-open');
     if (view === 'people') loadPeople();
+	if (view === 'tags') loadTags();
     if (view === 'system') refreshSystem();
     if (view === 'results' && state.currentJobId) $('lookupJob').value = state.currentJobId;
     window.scrollTo({top:0,behavior:'smooth'});
@@ -689,6 +691,196 @@
     all('[data-result-pane]').forEach(el=>el.hidden=el.dataset.resultPane!==view);
     all('[data-result-tab]').forEach(el=>el.classList.toggle('selected',el.dataset.resultTab===view));
   }
+  // ============================================================
+  // W02 - Címkekezelő
+  // ============================================================
+
+  function tagErrorMessage(err) {
+    switch (err.status) {
+      case 400:
+        return err.message || 'Érvénytelen címkenév.';
+      case 401:
+        return 'A munkamenet lejárt. Jelentkezz be újra.';
+      case 403:
+        return 'Nincs jogosultságod ehhez a művelethez.';
+      case 404:
+        return 'A címke nem található.';
+      case 409:
+        return 'Ez a címke már létezik.';
+      default:
+        if (err instanceof TypeError && !err.status) {
+          return 'Hálózati hiba. Ellenőrizd az API kapcsolatát.';
+        }
+        return err.message || 'Váratlan hiba történt.';
+    }
+  }
+
+  function validateTagName(name) {
+    if (!name) {
+      toast('A címke neve nem lehet üres.', 'error');
+      return false;
+    }
+
+    if (name.length > 30) {
+      toast('A címke neve legfeljebb 30 karakter lehet.', 'error');
+      return false;
+    }
+
+    return true;
+  }
+
+  async function loadTags() {
+    if (!state.session) return;
+
+    const session = state.session;
+    $('reloadTags').disabled = true;
+
+    try {
+      const result = await api('/tags');
+
+      if (state.session !== session) return;
+
+      state.tags = Array.isArray(result) ? result : [];
+      renderTags();
+
+    } catch (err) {
+      if (state.session !== session) return;
+
+      state.tags = [];
+      const message = tagErrorMessage(err);
+
+      $('tagCountText').textContent = 'Címkelista nem elérhető';
+
+      $('tagList').innerHTML = `
+        <div class="empty compact">
+          <b>A címkék betöltése sikertelen.</b>
+          <span>${escapeHtml(message)}</span>
+        </div>`;
+
+      toast(message, 'error');
+
+    } finally {
+      $('reloadTags').disabled = false;
+    }
+  }
+
+  function renderTags() {
+    $('tagCountText').textContent =
+      `${state.tags.length} címke`;
+
+    $('tagList').innerHTML = state.tags.length
+      ? state.tags.map(tag => `
+        <div class="person-row">
+          <div class="person-avatar">
+            ${icon('tag')}
+          </div>
+
+          <div class="person-row-details">
+            <b>${escapeHtml(tag.name)}</b>
+            <small>Létrehozva: ${escapeHtml(dateTime(tag.time))}</small>
+          </div>
+
+          <button type="button"
+                  class="btn btn-soft"
+                  data-rename-tag="${escapeHtml(tag.id)}">
+            Átnevezés
+          </button>
+
+          <button type="button"
+                  class="icon-btn"
+                  data-delete-tag="${escapeHtml(tag.id)}"
+                  aria-label="Címke törlése"
+                  title="Címke törlése">
+            ${icon('trash')}
+          </button>
+        </div>
+      `).join('')
+      : `
+        <div class="empty compact">
+          ${icon('tag')}
+          <b>Még nincsenek saját címkéid.</b>
+          <span>Hozd létre az első címkédet!</span>
+        </div>`;
+  }
+
+  async function addTag(e) {
+    e.preventDefault();
+
+    const name = $('tagName').value.trim();
+
+    if (!validateTagName(name)) return;
+
+    const button = $('tagForm')
+      .querySelector('button[type="submit"]');
+
+    button.disabled = true;
+
+    try {
+      await json('/tags', { name });
+
+      $('tagForm').reset();
+      toast('A címke sikeresen létrejött.');
+
+      await loadTags();
+
+    } catch (err) {
+      toast(tagErrorMessage(err), 'error');
+
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function renameTag(id) {
+    const tag = state.tags.find(x => x.id === id);
+    if (!tag) return;
+
+    const input = prompt('Add meg a címke új nevét:', tag.name);
+
+    if (input === null) return;
+
+    const name = input.trim();
+
+    if (!validateTagName(name)) return;
+    if (name === tag.name) return;
+
+    try {
+      await json(
+        `/tags/${encodeURIComponent(id)}`,
+        { name },
+        'PUT'
+      );
+
+      toast('A címke sikeresen átnevezve.');
+      await loadTags();
+
+    } catch (err) {
+      toast(tagErrorMessage(err), 'error');
+    }
+  }
+
+  async function deleteTag(id) {
+    const tag = state.tags.find(x => x.id === id);
+    if (!tag) return;
+
+    if (!confirm(
+      `Biztosan törlöd ezt a címkét?\n\n${tag.name}\n\n` +
+      'A megbeszélésekhez tartozó címke-hozzárendelések is törlődnek.'
+    )) return;
+
+    try {
+      await api(
+        `/tags/${encodeURIComponent(id)}`,
+        { method: 'DELETE' }
+      );
+
+      toast('A címke sikeresen törölve.');
+      await loadTags();
+
+    } catch (err) {
+      toast(tagErrorMessage(err), 'error');
+    }
+  }
   async function loadPeople() {
     if(!state.session)return;
     try {
@@ -1035,6 +1227,8 @@
   const refreshAll=()=>Promise.allSettled([refreshSystem(),loadPeople()]);
 
   function setupListeners() {
+	$('tagForm').addEventListener('submit',addTag);
+	$('reloadTags').addEventListener('click',loadTags);
     $('loginForm').addEventListener('submit',login);
     $('registerForm').addEventListener('submit',register);
     $('forgotForm').addEventListener('submit',forgot);
@@ -1062,6 +1256,8 @@
       const deleteBtn=ev.target.closest('[data-delete-job]');if(deleteBtn)deleteJob(deleteBtn.dataset.deleteJob);
       const person=ev.target.closest('[data-person-id]');if(person)selectPerson(person.dataset.personId);
       const delperson=ev.target.closest('[data-delete-person]');if(delperson)deletePerson(delperson.dataset.deletePerson);
+	  const rename=ev.target.closest('[data-rename-tag]');if(rename)renameTag(rename.dataset.renameTag);
+	  const remove=ev.target.closest('[data-delete-tag]');if(remove)deleteTag(remove.dataset.deleteTag);
       const playclip=ev.target.closest('[data-play-clip]');if(playclip)playClip(Number(playclip.dataset.playClip));
       const playspeaker=ev.target.closest('[data-play-speaker]');if(playspeaker)playClip(speakerClipIndex(playspeaker.dataset.playSpeaker));
       const assign=ev.target.closest('[data-approve-segment]');if(assign)approveSingleSpeaker(assign.dataset.approveSegment);

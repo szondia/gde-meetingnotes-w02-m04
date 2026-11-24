@@ -40,6 +40,7 @@
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v6m0-10h.01"/></symbol>
     <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 15v-4a9 9 0 0 1 18 0v4M3 15v4h4v-7H3v3zm18 0v4h-4v-7h4v3z"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+	<symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 13l-7 7a2 2 0 0 1-3 0L3 13V3h10l7 7a2 2 0 0 1 0 3z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
   </svg>
 
   <div class="app-frame" id="appFrame">
@@ -53,6 +54,7 @@
         <button class="nav-link is-active" data-nav="dashboard"><svg><use href="#i-home"/></svg><span>Áttekintés</span></button>
         <button class="nav-link" data-nav="new"><svg><use href="#i-mic"/></svg><span>Új megbeszélés</span></button>
         <button class="nav-link" data-nav="results"><svg><use href="#i-file"/></svg><span>Átiratok és összesítők</span></button>
+		<button class="nav-link" data-nav="tags"><svg><use href="#i-tag"/></svg><span>Címkék</span></button>
         <button class="nav-link" data-nav="people"><svg><use href="#i-users"/></svg><span>Beszélőprofilok</span></button>
         <button class="nav-link" data-nav="system"><svg><use href="#i-server"/></svg><span>Rendszerállapot</span></button>
       </nav>
@@ -103,7 +105,66 @@
             <div class="result-pane" data-result-pane="summary" hidden><div class="result-toolbar"><p>Qwen-alapú összefoglaló, élő generálással.</p><button class="btn btn-subtle" id="regenerateSummary"><svg><use href="#i-refresh"/></svg> Újragenerálás</button><button class="btn btn-subtle" id="shareSummary"><svg><use href="#i-copy"/></svg> Megosztás</button><button class="btn btn-subtle" id="downloadSummary"><svg><use href="#i-down"/></svg> Markdown (.md)</button></div><div class="summary-content" id="summaryContent">Az összesítő a feldolgozás után jelenik meg.</div></div>
             <div class="result-pane" data-result-pane="matching" hidden><div class="matching-head"><div><h3>Automatikus beszélőjavaslatok</h3><p>Az ismert hangprofilokat a kész felvételhez hasonlítjuk. Az egyezés nem bizonyítja a személyazonosságot.</p></div><button class="btn btn-soft" id="suggestBtn"><svg><use href="#i-spark"/></svg> Azonosítás frissítése</button></div><div id="matchingList" class="matching-list"><div class="empty compact">A felismerési javaslatok a feldolgozás befejezése után jelennek meg.</div></div><label class="inline-check consent-row"><input id="voiceConsentMatching" type="checkbox"> A hangminták mentéséhez szükséges hozzájárulást ellenőriztem; a leghosszabb, tiszta szakaszok (max. 20/személy) automatikusan menthetők.</label><div id="autoEnrollmentInfo" class="enrollment-info" aria-live="polite"></div><button class="btn btn-primary" id="approveBtn" hidden><svg><use href="#i-check"/></svg> Ellenőrzött nevek jóváhagyása</button><div class="hint"><svg><use href="#i-info"/></svg><span>A hanghasonlósági százalék nem valószínűség. A bizonytalan eredmény ismeretlen marad, és kézzel javítható.</span></div></div>
           </div>
-        </section>
+		</section>
+        <section class="view" data-view="tags" aria-labelledby="tagsTitle">
+		  <div class="page-heading">
+			<span class="eyebrow">CÍMKÉK ÉS KATEGÓRIÁK</span>
+			<h1 id="tagsTitle">Címkekezelő</h1>
+			<p>Saját címkék létrehozása és kezelése a megbeszélések rendszerezéséhez.</p>
+		  </div>
+
+		  <div class="two-column">
+			<div class="panel padded">
+			  <h2>Új címke létrehozása</h2>
+
+			  <form id="tagForm">
+				<label class="field">
+				  Címke neve *
+				  <input id="tagName"
+						 type="text"
+						 required
+						 maxlength="30"
+						 placeholder="Például: Projektmunka">
+				</label>
+
+				<div class="hint">
+				  <svg><use href="#i-info"/></svg>
+				  <span>A címke neve legfeljebb 30 karakter lehet.</span>
+				</div>
+
+				<button class="btn btn-primary btn-full" type="submit">
+				  <svg><use href="#i-plus"/></svg>
+				  Címke mentése
+				</button>
+			  </form>
+			</div>
+
+			<div class="panel padded">
+			  <div class="section-head inset">
+				<div>
+				  <h2>Saját címkék</h2>
+				  <p id="tagCountText">0 címke</p>
+				</div>
+
+				<button id="reloadTags"
+						type="button"
+						class="icon-btn"
+						aria-label="Címkelista frissítése"
+						title="Címkelista frissítése">
+				  <svg><use href="#i-refresh"/></svg>
+				</button>
+			  </div>
+
+			  <div class="person-list" id="tagList" aria-live="polite">
+				<div class="empty compact">
+				  <svg><use href="#i-tag"/></svg>
+				  <b>Nincsenek megjelenített címkék.</b>
+				  <span>Itt jelennek majd meg a saját címkéid.</span>
+				</div>
+			  </div>
+			</div>
+		  </div>
+		</section>
 
         <section class="view" data-view="people" aria-labelledby="peopleTitle"><div class="page-heading"><span class="eyebrow">BESZÉLŐK ÉS HANGPROFILOK</span><h1 id="peopleTitle">Beszélőprofilok</h1><p>Név, munkahely, munkakör és akár 20 hangminta személyenként, a bejelentkezett felhasználó saját SQLite-adatbázisában.</p></div><div class="release-stamp" id="releaseStamp" aria-label="Frontend verzió"></div><div class="two-column people-grid"><div class="panel padded"><h2>Új személy hozzáadása</h2><form id="personForm"><label class="field">Teljes név *<input id="personName" required maxlength="200" placeholder="Például: Kovács Anna"></label><label class="field">Munkahely / szervezet<input id="personOrg" maxlength="250" placeholder="Például: Városi Önkormányzat"></label><label class="field">Munkakör / pozíció<input id="personPosition" maxlength="250" placeholder="Például: irodavezető"></label><label class="field">Választott tisztség (opcionális)<input id="personElected" maxlength="250" placeholder="Például: képviselő"></label><button class="btn btn-primary btn-full" type="submit"><svg><use href="#i-plus"/></svg> Személy mentése</button></form><div class="hint"><svg><use href="#i-lock"/></svg><span>A hangprofilok biometrikus adatok: csak megfelelő jogalap és dokumentált, kifejezett hozzájárulás mellett rögzíthetők.</span></div></div><div class="panel padded"><div class="section-head inset"><div><h2>Nyilvántartott személyek</h2><p id="peopleCountText">0 személy</p></div><button id="reloadPeople" class="icon-btn" aria-label="Lista frissítése"><svg><use href="#i-refresh"/></svg></button></div><div class="person-list" id="peopleList"><div class="empty compact">Nincs még rögzített személy.</div></div></div></div>
           <div class="panel padded sample-manager" id="sampleManager" hidden><div class="section-head inset"><div><span class="eyebrow">HANGPROFIL BETANÍTÁSA</span><h2 id="selectedPersonName">Kiválasztott személy</h2><p id="selectedPersonInfo">—</p></div><button class="btn btn-subtle" id="closeSampleManager">Bezárás</button></div><div class="sample-progress-top"><div><b id="sampleCountLabel">0 / 20 hangminta</b><small>Javasolt: több különböző tiszta, 3–90 másodperces minta.</small></div><div class="small-progress"><span id="sampleCountBar" style="width:0%"></span></div></div><div class="two-column sample-grid"><div><h3>Új hangminta</h3><label class="field">Hangfájl kiválasztása<input id="sampleFile" type="file" accept="audio/*,.mp3,.wav,.webm,.m4a,.ogg,.flac"></label><div class="record-inline"><button id="sampleRecordStart" class="btn btn-subtle"><svg><use href="#i-mic"/></svg> Hangminta felvétele</button><button id="sampleRecordStop" class="btn btn-subtle" disabled><svg><use href="#i-stop"/></svg> Leállítás</button><span id="sampleRecordTimer" class="mono">00:00</span></div><audio id="samplePreview" controls hidden></audio><label class="field">A hozzájárulás dokumentálása<textarea id="consentNote" rows="2" maxlength="500" placeholder="Például: A személy 2026.11.09-én kifejezetten hozzájárult hangprofilja rögzítéséhez."></textarea></label><label class="checkline"><input id="consentConfirmed" type="checkbox"><span>Igazolom a hangminta kezeléséhez adott kifejezett hozzájárulást.</span></label><button class="btn btn-primary" id="enrollBtn"><svg><use href="#i-plus"/></svg> Hangminta feldolgozása</button><div class="enroll-feedback" id="enrollFeedback" hidden></div></div><div><h3>Mentett hangminták</h3><div class="sample-list" id="sampleList"><div class="empty compact">Nincs még feltöltött hangminta.</div></div></div></div></div>
