@@ -1,5 +1,6 @@
 using MeetingNotesAPI.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 // ================================================================
 // OKTATÓI FORRÁSKÓD – MeetingsController
@@ -111,12 +112,15 @@ public sealed class MeetingsController(OmegaAiGateway omega, IOptions<MeetingOpt
     // TANANYAG – GET /api/meetings/{id} a feladat aktuális sorpozícióját és munkafázisát kéri.
     /// <summary>Állapot: queued/running/completed/failed, sorpozíció és szakaszonkénti progress.</summary>
     /// <summary>Korábbi saját feldolgozások listája, SQLite felhasználói tulajdon alapján.</summary>
+    /// <summary>Saját feldolgozások listája; a tagId lekérdezési paraméterrel egy adott címkére szűkíthető.</summary>
     [HttpGet]
-    public async Task<IResult> ListMine()
+    public async Task<IResult> ListMine([FromQuery] string? tagId)
     {
         var user = RequestClient.Get(HttpContext);
-        var jobs = await db.MeetingJobs.AsNoTracking()
-            .Where(x => x.OwnerId == user.OwnerId)
+        var query = db.MeetingJobs.AsNoTracking().Where(x => x.OwnerId == user.OwnerId);
+        if (!string.IsNullOrWhiteSpace(tagId))
+            query = query.Where(x => db.MeetingTags.Any(mt => mt.MeetingId == x.Id && mt.TagId == tagId));
+        var jobs = await query
             .OrderByDescending(x => x.CreatedAtUtc).Take(200)
             .Select(x => new { id = x.Id, title = x.Title, time = x.CreatedAtUtc })
             .ToListAsync(HttpContext.RequestAborted);
@@ -242,4 +246,36 @@ public sealed class MeetingsController(OmegaAiGateway omega, IOptions<MeetingOpt
     public Task<IResult> Regenerate([FromHeader(Name="X-Meeting-Key")] string? key, string id) =>
         // TANANYAG – A Qwen csak az összesítést állítja elő újra; a Whisper átiratához nem nyúl.
         omega.ForwardAsync(HttpContext, HttpMethod.Post, $"/v1/jobs/{OmegaAiGateway.Encode(id)}/regenerate-summary", RequestClient.Get(HttpContext));
+
+    public sealed record AssignTagRequest([Required, MaxLength(32)] string TagId);
+
+    /// <summary>Saját címke hozzárendelése a megbeszéléshez (a middleware már ellenőrizte a megbeszélés tulajdonjogát).</summary>
+    [HttpPost("{id}/tags")]
+    public async Task<IResult> AssignTag(string id, AssignTagRequest request, CancellationToken ct)
+    {
+        var user = RequestClient.Get(HttpContext);
+        var ownTag = await db.Tags.AnyAsync(x => x.Id == request.TagId && x.OwnerId == user.OwnerId, ct);
+        if (!ownTag) return Results.NotFound(new { error = "Nincs ilyen saját címke." });
+
+        var already = await db.MeetingTags.AnyAsync(x => x.MeetingId == id && x.TagId == request.TagId, ct);
+        if (!already)
+        {
+            db.MeetingTags.Add(new MeetingTag { MeetingId = id, TagId = request.TagId });
+            await db.SaveChangesAsync(ct);
+        }
+        return Results.Ok(new { message = "Címke hozzárendelve." });
+    }
+
+    /// <summary>Címke levétele a megbeszélésről.</summary>
+    [HttpDelete("{id}/tags/{tagId}")]
+    public async Task<IResult> UnassignTag(string id, string tagId, CancellationToken ct)
+    {
+        var link = await db.MeetingTags.FirstOrDefaultAsync(x => x.MeetingId == id && x.TagId == tagId, ct);
+        if (link is not null)
+        {
+            db.MeetingTags.Remove(link);
+            await db.SaveChangesAsync(ct);
+        }
+        return Results.Ok(new { message = "Címke levéve." });
+    }
 }

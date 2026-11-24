@@ -174,6 +174,21 @@ using (var scope = app.Services.CreateScope())
         CreatedAtUtc TEXT NOT NULL);");
     await db.Database.ExecuteSqlRawAsync(
         "CREATE INDEX IF NOT EXISTS IX_MeetingJobs_OwnerId ON MeetingJobs (OwnerId);");
+    // W02: egyéni címkék táblája és a megbeszélés–címke kapcsolótábla, ugyanazzal az
+    // idempotens mintával, mint a MeetingJobs, hogy meglévő SQLite adatbázisokon is lefusson.
+    await db.Database.ExecuteSqlRawAsync(@"CREATE TABLE IF NOT EXISTS Tags (
+        Id TEXT NOT NULL PRIMARY KEY,
+        OwnerId TEXT NOT NULL,
+        Name TEXT NOT NULL,
+        CreatedAtUtc TEXT NOT NULL);");
+    await db.Database.ExecuteSqlRawAsync(
+        "CREATE UNIQUE INDEX IF NOT EXISTS IX_Tags_OwnerId_Name ON Tags (OwnerId, Name);");
+    await db.Database.ExecuteSqlRawAsync(@"CREATE TABLE IF NOT EXISTS MeetingTags (
+        MeetingId TEXT NOT NULL,
+        TagId TEXT NOT NULL,
+        PRIMARY KEY (MeetingId, TagId));");
+    await db.Database.ExecuteSqlRawAsync(
+        "CREATE INDEX IF NOT EXISTS IX_MeetingTags_TagId ON MeetingTags (TagId);");
 }
 
 // ============================================================================

@@ -35,7 +35,40 @@ az SQLite adatbázis útvonalát és a `meetingnotes.secrets.json` meglétét, t
 - `Infrastructure/OmegaAiGateway.cs`: HTTP-hívások a helyben futó offline AI felé.
 - `Infrastructure/ClientKeyMiddleware.cs`: bejelentkezett SQLite-felhasználó és feldolgozás tulajdonjogának ellenőrzése.
 - `Identity/MeetingJob.cs`: felhasználónként elkülönített feldolgozások nyilvántartása.
+- `Controllers/TagsController.cs`: egyéni címkék (W02) CRUD-ja és jogosultság-ellenőrzése.
+- `Identity/Tag.cs`, `Identity/MeetingTag.cs`: címke és megbeszélés–címke kapcsolótábla.
 - `private.example`: példák, éles jelszavak nélkül.
+
+## W02 – Egyéni címkék (Tags) API
+
+**Adatbázis** (SQLite, ugyanazon `meetingnotes-auth.sqlite` fájlban, mint az Identity és a `MeetingJobs`):
+
+| Tábla | Oszlopok | Megjegyzés |
+|---|---|---|
+| `Tags` | `Id` (32 karakteres kulcs), `OwnerId`, `Name` (max. 30 karakter), `CreatedAtUtc` | Egyedi index: `(OwnerId, Name)` |
+| `MeetingTags` | `MeetingId`, `TagId` | Összetett elsődleges kulcs, N–N kapcsolat a `MeetingJobs` és a `Tags` között |
+
+A táblák létrehozása **nem EF Core migrációval** történik, hanem a `MeetingJobs`-nál már bevett,
+idempotens `CREATE TABLE IF NOT EXISTS` mintával (`Program.cs`), mert a projekt nem használ
+migrációs előzményt — a `EnsureCreatedAsync()` és a formális migrációk keverése törné a sémát a
+már létező fejlesztői adatbázisokon.
+
+**Végpontok** (mind bejelentkezést igénylő, state-változtatóknál CSRF-token kell — lásd lejjebb):
+
+| Metódus | Útvonal | Leírás | Hibakódok |
+|---|---|---|---|
+| `GET` | `/api/tags` | Saját címkék listája | — |
+| `POST` | `/api/tags` | Új címke (`{ "name": "..." }`) | `400` üres/>30 karakter név, `409` ha már létezik saját azonos nevű címke (kis/nagybetű-független) |
+| `PUT` | `/api/tags/{id}` | Átnevezés | `400` érvénytelen név, `403` más felhasználó címkéje, `404` nincs ilyen, `409` névütközés |
+| `DELETE` | `/api/tags/{id}` | Törlés (a hozzárendeléseivel együtt) | `403` más felhasználó címkéje, `404` nincs ilyen |
+| `POST` | `/api/meetings/{id}/tags` | Saját címke hozzárendelése egy saját megbeszéléshez (`{ "tagId": "..." }`) | `404` ha a megbeszélés vagy a címke nem a sajátod |
+| `DELETE` | `/api/meetings/{id}/tags/{tagId}` | Hozzárendelés levétele | — |
+| `GET` | `/api/meetings?tagId={id}` | Saját megbeszélések szűrése egy címkére | — |
+
+**3 kötelező teszt lefedettsége:**
+1. *Új címke újraindítás után is megmarad* — SQLite-ban tárolva, nem memóriában.
+2. *Azonos címke kétszer mentve nem duplikálódik* — `(OwnerId, Name)` egyedi index + alkalmazásbeli, kis/nagybetű-független ellenőrzés → `409 Conflict`.
+3. *Más felhasználó címkéjét nem lehet módosítani* — `PUT` és `DELETE` is `403 Forbidden`-t ad, ha a címke létezik, de nem a hívóé.
 
 ## FONTOS a régebbi felhasználókhoz
 
