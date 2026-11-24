@@ -151,14 +151,15 @@
       const hidden = new Set(hiddenJobIds());
       state.recent = Array.isArray(jobs) ? jobs.filter(x => x && typeof x.id === 'string' && !hidden.has(x.id)).map(x => ({
         id: x.id, title: x.title || x.id, time: x.time || x.createdAtUtc || new Date().toISOString(),
-        status: state.recent.find(y => y.id === x.id)?.status || 'ismeretlen'
+        status: state.recent.find(y => y.id === x.id)?.status || 'ismeretlen',
+		tags: Array.isArray(x.tags) ? x.tags : []
       })) : [];
       localStorageSafe.set(recentKey(), JSON.stringify(state.recent));
       renderJobLists();
     } catch (err) { toast('A korábbi feldolgozások listája nem érhető el: ' + err.message, 'error'); }
   }
   function saveRecent(job) {
-    const info = {id: job.id, title: job.title || job.id, time: job.created_at_utc || new Date().toISOString(), status: job.status || 'queued'};
+    const info = {id: job.id, title: job.title || job.id, time: job.created_at_utc || new Date().toISOString(), status: job.status || 'queued', tags: state.recent.find(x => x.id === job.id)?.tags || []};
     // Újonnan indított vagy kifejezetten megnyitott munkát ismét megjelenítünk.
     const hidden = hiddenJobIds().filter(x => x !== info.id);
     localStorageSafe.set(hiddenKey(), JSON.stringify(hidden));
@@ -395,7 +396,9 @@
   function renderJobLists() {
     const rows = state.recent.map(job => {
       const label = {queued:'Sorban áll',running:'Feldolgozás',completed:'Elkészült',failed:'Hiba',canceled:'Megszakítva'}[job.status] || 'Ismeretlen';
-      return `<div class="job-row"><div class="job-thumb">${icon('file')}</div><div class="job-details"><b>${escapeHtml(job.title)}</b><small>${escapeHtml(dateTime(job.time))} · ${escapeHtml(job.id)}</small></div><span class="mini-status ${escapeHtml(job.status)}">${label}</span><button class="btn btn-subtle job-open" type="button" data-open-job="${escapeHtml(job.id)}">Megnyitás ${icon('arrow')}</button><button class="btn btn-danger btn-delete-job" type="button" data-delete-job="${escapeHtml(job.id)}" aria-label="${escapeHtml(job.title)} törlése" title="Törlés a szerverről; már nem létező munkánál helyi elrejtés">${icon('trash')} Törlés</button></div>`;
+	  const tags = Array.isArray(job.tags) ? job.tags : [];
+      const tagsHtml = `<div class="job-tags">${tags.map(tag=>`<span class="tag-chip">${icon('tag')}${escapeHtml(tag.name)}<button class="tag-remove" type="button" data-remove-meeting-tag="${escapeHtml(tag.id)}" data-meeting-id="${escapeHtml(job.id)}" title="Címke levétele" aria-label="${escapeHtml(tag.name)} címke levétele">×</button></span>`).join('')}<button class="btn btn-soft tag-add" type="button" data-add-meeting-tag="${escapeHtml(job.id)}">${icon('plus')} Címke</button></div>`;
+      return `<div class="job-row"><div class="job-thumb">${icon('file')}</div><div class="job-details"><b>${escapeHtml(job.title)}</b><small>${escapeHtml(dateTime(job.time))} · ${escapeHtml(job.id)}</small>${tagsHtml}</div><span class="mini-status ${escapeHtml(job.status)}">${label}</span><button class="btn btn-subtle job-open" type="button" data-open-job="${escapeHtml(job.id)}">Megnyitás ${icon('arrow')}</button><button class="btn btn-danger btn-delete-job" type="button" data-delete-job="${escapeHtml(job.id)}" aria-label="${escapeHtml(job.title)} törlése" title="Törlés a szerverről; már nem létező munkánál helyi elrejtés">${icon('trash')} Törlés</button></div>`;
     }).join('');
     const empty = `<div class="empty">${icon('file')}<b>Még nincs megjeleníthető megbeszélés</b><span>Indítsd el az első hangfeldolgozást, vagy állítsd vissza a helyileg elrejtett bejegyzéseket.</span></div>`;
     $('dashboardJobs').innerHTML = rows || empty;
@@ -695,6 +698,109 @@
   // W02 - Címkekezelő
   // ============================================================
 
+    async function removeMeetingTag(meetingId, tagId) {
+    if (!state.session) return;
+
+    const session = state.session;
+
+    try {
+      await api(
+        `/meetings/${encodeURIComponent(meetingId)}/tags/${encodeURIComponent(tagId)}`,
+        {method: 'DELETE'}
+      );
+
+      if (state.session !== session) return;
+
+      const job = state.recent.find(x => x.id === meetingId);
+
+      if (job) {
+        job.tags = (job.tags || []).filter(tag => tag.id !== tagId);
+      }
+
+      localStorageSafe.set(recentKey(), JSON.stringify(state.recent));
+      renderJobLists();
+
+      toast('A címke sikeresen levéve a megbeszélésről.');
+
+    } catch (err) {
+      if (state.session !== session) return;
+      toast(tagErrorMessage(err), 'error');
+    }
+  }
+    async function openMeetingTagPicker(button) {
+    const meetingId = button.dataset.addMeetingTag;
+    const meeting = state.recent.find(x => x.id === meetingId);
+    if (!meeting || !state.session) return;
+
+    const session = state.session;
+    button.disabled = true;
+
+    try {
+      const result = await api('/tags');
+      if (state.session !== session || !button.isConnected) return;
+
+      const assigned = new Set((meeting.tags || []).map(tag => tag.id));
+      const available = (Array.isArray(result) ? result : []).filter(tag => !assigned.has(tag.id));
+
+      if (!available.length) {
+        toast('Nincs további hozzárendelhető címke.', 'warning');
+        return;
+      }
+
+      all('.meeting-tag-picker').forEach(el => el.remove());
+
+      const picker = document.createElement('div');
+      picker.className = 'meeting-tag-picker';
+      picker.innerHTML = `
+        <select aria-label="Címke kiválasztása">
+          <option value="">Válassz címkét...</option>
+          ${available.map(tag => `<option value="${escapeHtml(tag.id)}">${escapeHtml(tag.name)}</option>`).join('')}
+        </select>
+        <button class="btn btn-soft" type="button">Hozzáadás</button>
+        <button class="icon-btn" type="button" aria-label="Bezárás">×</button>`;
+
+      const select = picker.querySelector('select');
+      const buttons = picker.querySelectorAll('button');
+
+      buttons[0].addEventListener('click', async () => {
+        if (!select.value) {
+          toast('Válassz ki egy címkét.', 'warning');
+          return;
+        }
+
+        buttons[0].disabled = true;
+        try {
+          await assignMeetingTag(meetingId, select.value);
+        } finally {
+          buttons[0].disabled = false;
+        }
+      });
+
+      buttons[1].addEventListener('click', () => picker.remove());
+      button.closest('.job-tags').append(picker);
+      select.focus();
+
+    } catch (err) {
+      if (state.session === session) toast(tagErrorMessage(err), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function assignMeetingTag(meetingId, tagId) {
+    const session = state.session;
+
+    try {
+      await json(`/meetings/${encodeURIComponent(meetingId)}/tags`, {tagId});
+      if (state.session !== session) return;
+
+      toast('A címke sikeresen hozzárendelve.');
+      await refreshMyMeetings();
+
+    } catch (err) {
+      if (state.session === session) toast(tagErrorMessage(err), 'error');
+    }
+  }
   function tagErrorMessage(err) {
     switch (err.status) {
       case 400:
@@ -1258,6 +1364,8 @@
       const delperson=ev.target.closest('[data-delete-person]');if(delperson)deletePerson(delperson.dataset.deletePerson);
 	  const rename=ev.target.closest('[data-rename-tag]');if(rename)renameTag(rename.dataset.renameTag);
 	  const remove=ev.target.closest('[data-delete-tag]');if(remove)deleteTag(remove.dataset.deleteTag);
+	  const addMeetingTag=ev.target.closest('[data-add-meeting-tag]');if(addMeetingTag)openMeetingTagPicker(addMeetingTag);
+	  const removeMeetingTagBtn=ev.target.closest('[data-remove-meeting-tag]');if(removeMeetingTagBtn)removeMeetingTag(removeMeetingTagBtn.dataset.meetingId,removeMeetingTagBtn.dataset.removeMeetingTag);
       const playclip=ev.target.closest('[data-play-clip]');if(playclip)playClip(Number(playclip.dataset.playClip));
       const playspeaker=ev.target.closest('[data-play-speaker]');if(playspeaker)playClip(speakerClipIndex(playspeaker.dataset.playSpeaker));
       const assign=ev.target.closest('[data-approve-segment]');if(assign)approveSingleSpeaker(assign.dataset.approveSegment);

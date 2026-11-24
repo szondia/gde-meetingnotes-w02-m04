@@ -114,3 +114,17 @@
 .list-tools .btn{min-height:36px;padding:8px 12px;font-size:12px}
 @media(max-width:800px){.job-row{flex-wrap:wrap}.job-row .job-details{min-width:calc(100% - 65px)}.job-row .mini-status{margin-left:55px}.job-row .job-open{margin-left:auto}}
 @media(max-width:420px){.job-row .btn-delete-job{padding:8px 10px}.job-row .job-open{padding:8px 11px}.detail-actions{flex-wrap:wrap}}
+
+/* W02 – Címkék megjelenítése */
+.job-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag-chip{display:inline-flex;align-items:center;gap:4px;background:var(--green-100);color:var(--green-800);border-radius:7px;padding:4px 7px;font-size:10px;font-weight:750;max-width:100%;overflow-wrap:anywhere}
+.tag-chip svg{width:12px;height:12px}
+.tag-add{padding:4px 7px;min-height:0;font-size:10px}
+.tag-add svg{width:12px;height:12px}
+.tag-remove{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;cursor:pointer;border-radius:4px;padding:0 4px;font-size:14px;line-height:1;min-width:18px;min-height:18px}
+.tag-remove:hover{background:#fee2e2;color:#b91c1c}
+.tag-remove:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.meeting-tag-picker{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;margin-top:4px}
+.meeting-tag-picker select{min-width:0;max-width:100%;padding:6px;border:1px solid #d5e3d8;border-radius:7px;font:inherit;font-size:12px}
+.meeting-tag-picker .btn{padding:6px 9px;min-height:0;font-size:11px}
+.meeting-tag-picker .icon-btn{width:28px;height:28px;font-size:18px}
