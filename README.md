@@ -75,4 +75,49 @@ Feladatok követése: **[Project tábla](https://github.com/users/szondia/projec
 
 ## 🛠️ Telepítés és indítás
 
-*Hamarosan – a fejlesztés során töltjük ki.*
+> Ez a szakasz a backend (API) és a HTML5 webkliens helyi indítását írja le. Az Android rész
+> telepítését lásd az `android/README_HU.md`-ben.
+
+### Szükséges programverziók
+- **.NET 10 SDK** — a `api/MeetingNotesAPI/MeetingNotesAPI.csproj` `net10.0`-t céloz. Ellenőrzés: `dotnet --list-sdks`.
+- **Python 3** — a fejlesztői teszt-adat szkripthez (`scripts/dev_seed_meetings.ps1`) és a webkliens helyi kiszolgálásához (`python -m http.server`). Ezen a gépen Python 3.12-vel tesztelve.
+
+### 1. Titkos beállítások (`private/`)
+Az `api/MeetingNotesAPI/private/` mappa nincs a repóban, és az API maga létrehozza induláskor
+(SQLite adatbázis, Data Protection kulcsok). Az `appsettings.json` alapértelmezésével (OmegaAI
+nélkül, regisztráció kikapcsolva) az API saját `private/` beállítás nélkül is elindul. Ha saját
+OmegaAI API-kulcsot szeretnél megadni:
+```
+copy api\MeetingNotesAPI\private.example\meetingnotes.secrets.example.json api\MeetingNotesAPI\private\meetingnotes.secrets.json
+```
+és töltsd ki benne a `MeetingNotes:OmegaAi:ApiKey` mezőt.
+
+### 2. API indítása
+```
+cd api/MeetingNotesAPI
+dotnet run --urls http://localhost:5200
+```
+(A `Properties/launchSettings.json` már ezt a portot állítja be, tehát önmagában a `dotnet run`
+is ezen a címen indul.) Életjel: `http://localhost:5200/api/health/live`. API-dokumentáció
+(Swagger): `http://localhost:5200/swagger`.
+
+### 3. Webkliens indítása
+```
+cd web
+python -m http.server 5500 --bind 127.0.0.1
+```
+majd nyisd meg: `http://localhost:5500`. (Vagy futtasd a `web/START_HTML5.bat`-ot.)
+
+### 4. Felhasználó létrehozása
+A regisztráció alapból ki van kapcsolva (`RegistrationEnabled: false`). Új SQLite-felhasználót
+az `api/MeetingNotesAPI` mappából futtatott `09_UJ_FELHASZNALO.bat` hoz létre (interaktívan kéri
+az e-mail-címet és a jelszót).
+
+### 5. Teszt-adat (fejlesztői gépen, OmegaAI nélkül)
+A W02 (egyéni címkék) funkció kipróbálásához nem kell az OmegaAI-t telepíteni. Helyette:
+```
+cd api/MeetingNotesAPI
+powershell -File scripts\dev_seed_meetings.ps1 -OwnerEmail "sajat@email.cim"
+```
+Ez beszúr 6+2 kitalált "TESZT – " megbeszélést a saját és egy másik teszt-felhasználóhoz,
+automatikus adatbázis-mentéssel. **Csak fejlesztői gépen futtatható.**
