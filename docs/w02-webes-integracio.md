@@ -4,6 +4,15 @@ Ez a dokumentum a `web/` HTML5 kliens (Nagy Gábor) és a `api/MeetingNotesAPI` 
 Ákos) közötti W02-es (egyéni címkék) integrációt írja le: hogyan hitelesítsen a kliens, milyen
 kérés/válasz formátumra számítson, és mit kell a felületen megvalósítani a kiírás szerint.
 
+## 0. Indítás (ha a `web-ui` ágról dolgozol)
+
+Hogy a `backend` ág API-kódja (W02 végpontok) nálad is meglegyen:
+```
+git pull
+git checkout web-ui
+git merge backend
+```
+
 ## 1. Hitelesítés (cookie + CSRF)
 
 A backend HttpOnly süti alapú munkamenetet ad, és minden módosító (`POST`/`PUT`/`DELETE`)
@@ -135,9 +144,16 @@ Röviden:
 ## 6. Teszt-adat előkészítése
 
 OmegaAI nélkül, helyi fejlesztéshez a `api/MeetingNotesAPI/scripts/dev_seed_meetings.ps1`
-szkript tölt be kitalált "TESZT – " megbeszéléseket a saját fiókodhoz:
+szkript tölt be kitalált "TESZT – " megbeszéléseket a saját fiókodhoz. Windows alatt:
 ```
 cd api/MeetingNotesAPI
 powershell -File scripts\dev_seed_meetings.ps1 -OwnerEmail "sajat@email.cim"
+```
+Ha nem Windows a géped (pl. Linux/macOS), a `.ps1` csak egy vékony indító, ami Pythont keres meg —
+ezen a lépésen kívül nincs Windows-specifikus rész, úgyhogy a mögötte lévő, platformfüggetlen
+Python-szkriptet is hívhatod közvetlenül, PowerShell nélkül:
+```
+cd api/MeetingNotesAPI
+python3 scripts/dev_seed_meetings.py --owner-email "sajat@email.cim"
 ```
 A jelszót a csapat belső csatornáján kérd el — ebben a dokumentumban nincs feltüntetve.
