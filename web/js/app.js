@@ -43,7 +43,7 @@
   };
   const state = {
     session: null, view: 'dashboard', currentJob: null, currentJobId: null,
-	tags: [],
+	tags: [], selectedTagId: '', tagSearch: '', tagsLoaded: false,
     lastSegments: [], transcript: '', summary: '', suggestions: {}, approvedNames: {},
     people: [], selectedPersonId: null, chosenMeetingFile: null, recordedSampleFile: null,
     recorder: null, recordTarget: null, mediaStream: null, audioContext: null, analyser: null,
@@ -199,6 +199,8 @@
     if (mode==='change') return; // a bejelentkezett felhasználó profilja marad
     state.session = null;
     state.currentJob = null; state.currentJobId = null; state.people = []; state.recent = [];
+	state.tags = []; state.selectedTagId = ''; state.tagSearch = ''; state.tagsLoaded = false;
+    renderTags();
     state.lastSegments = []; state.transcript = ''; state.summary = '';
     $('jobDetail').hidden = true; $('sampleManager').hidden = true;
     renderJobLists();
@@ -216,6 +218,7 @@
     $('stateTenant').textContent = 'Egy központi API-kulcs';
     loadRecent(); renderJobLists();
     refreshMyMeetings();
+	loadTags();
     refreshAll();
     if (state.refreshTimer) clearInterval(state.refreshTimer);
     state.refreshTimer = setInterval(() => { if (state.session) refreshSystem(false); }, 20000);
@@ -303,7 +306,7 @@
     $('breadcrumbCurrent').textContent = titles[view];
     $('sidebar').classList.remove('is-open');
     if (view === 'people') loadPeople();
-	if (view === 'tags') loadTags();
+	if (['tags','dashboard','results'].includes(view)) loadTags();
     if (view === 'system') refreshSystem();
     if (view === 'results' && state.currentJobId) $('lookupJob').value = state.currentJobId;
     window.scrollTo({top:0,behavior:'smooth'});
@@ -393,16 +396,48 @@
       }
     }
   }
+  function filteredMeetings() {
+  return state.selectedTagId
+    ? state.recent.filter(job => Array.isArray(job.tags) && job.tags.some(tag => tag.id === state.selectedTagId))
+    : state.recent;
+}
+
+function renderTagFilters() {
+  const search = state.tagSearch.trim().toLocaleLowerCase('hu-HU');
+  const tags = state.tags.filter(tag => tag.name.toLocaleLowerCase('hu-HU').includes(search));
+
+  const options = `<button class="tag-filter-option${!state.selectedTagId ? ' is-active' : ''}" type="button" data-filter-tag="" aria-pressed="${!state.selectedTagId}">Összes címke</button>` +
+    tags.map(tag => `<button class="tag-filter-option${state.selectedTagId === tag.id ? ' is-active' : ''}" type="button" data-filter-tag="${escapeHtml(tag.id)}" aria-pressed="${state.selectedTagId === tag.id}">${icon('tag')}${escapeHtml(tag.name)}</button>`).join('');
+
+  const message = !state.session
+    ? 'Jelentkezz be a címkék megjelenítéséhez.'
+    : !state.tagsLoaded
+      ? 'A címkelista még nem érhető el.'
+      : !state.tags.length
+        ? 'Még nincs létrehozott címke.'
+        : !tags.length
+          ? 'Nincs a keresésnek megfelelő címke.'
+          : '';
+
+  for (const prefix of ['dashboard','results']) {
+    $(`${prefix}TagSearch`).value = state.tagSearch;
+    $(`${prefix}TagOptions`).innerHTML = options + (message ? `<span class="tag-filter-empty">${escapeHtml(message)}</span>` : '');
+    $(`${prefix}TagCount`).textContent = `${filteredMeetings().length} / ${state.recent.length} megbeszélés`;
+    $(`${prefix}TagClear`).disabled = !state.selectedTagId && !state.tagSearch;
+  }
+}
   function renderJobLists() {
-    const rows = state.recent.map(job => {
+    const rows = filteredMeetings().map(job => {
       const label = {queued:'Sorban áll',running:'Feldolgozás',completed:'Elkészült',failed:'Hiba',canceled:'Megszakítva'}[job.status] || 'Ismeretlen';
 	  const tags = Array.isArray(job.tags) ? job.tags : [];
       const tagsHtml = `<div class="job-tags">${tags.map(tag=>`<span class="tag-chip">${icon('tag')}${escapeHtml(tag.name)}<button class="tag-remove" type="button" data-remove-meeting-tag="${escapeHtml(tag.id)}" data-meeting-id="${escapeHtml(job.id)}" title="Címke levétele" aria-label="${escapeHtml(tag.name)} címke levétele">×</button></span>`).join('')}<button class="btn btn-soft tag-add" type="button" data-add-meeting-tag="${escapeHtml(job.id)}">${icon('plus')} Címke</button></div>`;
       return `<div class="job-row"><div class="job-thumb">${icon('file')}</div><div class="job-details"><b>${escapeHtml(job.title)}</b><small>${escapeHtml(dateTime(job.time))} · ${escapeHtml(job.id)}</small>${tagsHtml}</div><span class="mini-status ${escapeHtml(job.status)}">${label}</span><button class="btn btn-subtle job-open" type="button" data-open-job="${escapeHtml(job.id)}">Megnyitás ${icon('arrow')}</button><button class="btn btn-danger btn-delete-job" type="button" data-delete-job="${escapeHtml(job.id)}" aria-label="${escapeHtml(job.title)} törlése" title="Törlés a szerverről; már nem létező munkánál helyi elrejtés">${icon('trash')} Törlés</button></div>`;
     }).join('');
     const empty = `<div class="empty">${icon('file')}<b>Még nincs megjeleníthető megbeszélés</b><span>Indítsd el az első hangfeldolgozást, vagy állítsd vissza a helyileg elrejtett bejegyzéseket.</span></div>`;
-    $('dashboardJobs').innerHTML = rows || empty;
-    $('resultsJobs').innerHTML = rows || empty;
+    const filteredEmpty = `<div class="empty">${icon('tag')}<b>Nincs a kiválasztott címkéhez tartozó megbeszélés.</b><span>Válassz másik címkét, vagy töröld a szűrőt.</span></div>`;
+	$('dashboardJobs').innerHTML = rows || (state.selectedTagId ? filteredEmpty : empty);
+	$('resultsJobs').innerHTML = rows || (state.selectedTagId ? filteredEmpty : empty);
+	renderTagFilters();
     updateRestoreButton();
   }
   const translateStage = stage => ({queued:'Várakozás',starting:'Indítás',convert:'Hang előkészítése',whisper:'Whisper átirat',diarization:'Beszélők elkülönítése',summary:'Qwen összesítő',summary_queued:'Qwen folytatás sorban',summary_loading:'Qwen indítás',completed:'Elkészült',failed:'Hiba',canceled:'Megszakítva',interrupted:'Megszakadt'})[stage] || stage || 'Feldolgozás';
@@ -847,12 +882,18 @@
       if (state.session !== session) return;
 
       state.tags = Array.isArray(result) ? result : [];
+      state.tagsLoaded = true;
+      if (state.selectedTagId && !state.tags.some(tag => tag.id === state.selectedTagId)) state.selectedTagId = '';
       renderTags();
+      renderJobLists();
 
     } catch (err) {
       if (state.session !== session) return;
 
       state.tags = [];
+      state.tagsLoaded = false;
+      state.selectedTagId = '';
+      renderJobLists();
       const message = tagErrorMessage(err);
 
       $('tagCountText').textContent = 'Címkelista nem elérhető';
@@ -959,6 +1000,7 @@
 
       toast('A címke sikeresen átnevezve.');
       await loadTags();
+	  await refreshMyMeetings();
 
     } catch (err) {
       toast(tagErrorMessage(err), 'error');
@@ -982,6 +1024,7 @@
 
       toast('A címke sikeresen törölve.');
       await loadTags();
+	  await refreshMyMeetings();
 
     } catch (err) {
       toast(tagErrorMessage(err), 'error');
@@ -1335,6 +1378,10 @@
   function setupListeners() {
 	$('tagForm').addEventListener('submit',addTag);
 	$('reloadTags').addEventListener('click',loadTags);
+	for (const prefix of ['dashboard','results']) {
+    $(`${prefix}TagSearch`).addEventListener('input',ev=>{state.tagSearch=ev.target.value;renderTagFilters();});
+    $(`${prefix}TagClear`).addEventListener('click',()=>{state.selectedTagId='';state.tagSearch='';renderJobLists();});
+}
     $('loginForm').addEventListener('submit',login);
     $('registerForm').addEventListener('submit',register);
     $('forgotForm').addEventListener('submit',forgot);
@@ -1366,6 +1413,7 @@
 	  const remove=ev.target.closest('[data-delete-tag]');if(remove)deleteTag(remove.dataset.deleteTag);
 	  const addMeetingTag=ev.target.closest('[data-add-meeting-tag]');if(addMeetingTag)openMeetingTagPicker(addMeetingTag);
 	  const removeMeetingTagBtn=ev.target.closest('[data-remove-meeting-tag]');if(removeMeetingTagBtn)removeMeetingTag(removeMeetingTagBtn.dataset.meetingId,removeMeetingTagBtn.dataset.removeMeetingTag);
+	  const filterTagBtn=ev.target.closest('[data-filter-tag]');if(filterTagBtn){state.selectedTagId=filterTagBtn.dataset.filterTag;renderJobLists();}
       const playclip=ev.target.closest('[data-play-clip]');if(playclip)playClip(Number(playclip.dataset.playClip));
       const playspeaker=ev.target.closest('[data-play-speaker]');if(playspeaker)playClip(speakerClipIndex(playspeaker.dataset.playSpeaker));
       const assign=ev.target.closest('[data-approve-segment]');if(assign)approveSingleSpeaker(assign.dataset.approveSegment);

@@ -124,6 +124,16 @@
 .tag-remove{display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;cursor:pointer;border-radius:4px;padding:0 4px;font-size:14px;line-height:1;min-width:18px;min-height:18px}
 .tag-remove:hover{background:#fee2e2;color:#b91c1c}
 .tag-remove:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tag-filter{padding:14px 16px;margin-bottom:14px}
+.tag-filter .field{margin:0}
+.tag-filter-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tag-filter-option{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--green-100);border-radius:8px;background:transparent;color:var(--green-800);font-size:12px;font-weight:700;cursor:pointer}
+.tag-filter-option:hover{background:var(--green-100)}
+.tag-filter-option.is-active{background:var(--green-800);color:#fff;border-color:var(--green-800)}
+.tag-filter-option svg{width:14px;height:14px}
+.tag-filter-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:12px}
+.tag-filter-footer .btn{font-size:11px;padding:5px 9px;min-height:0}
+.tag-filter-empty{font-size:12px;opacity:.7;padding:5px 0}
 .meeting-tag-picker{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;margin-top:4px}
 .meeting-tag-picker select{min-width:0;max-width:100%;padding:6px;border:1px solid #d5e3d8;border-radius:7px;font:inherit;font-size:12px}
 .meeting-tag-picker .btn{padding:6px 9px;min-height:0;font-size:11px}
