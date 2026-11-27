@@ -144,7 +144,89 @@ class MainActivity : Activity() {
         root.addView(scroller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return content
     }
+	private fun formatDate(raw: String): String {
+        if (raw.isBlank() || raw == "null") {
+            return "Nincs megadva"
+        }
 
+        val formatter = DateTimeFormatter.ofPattern(
+            "uuuu.MM.dd. HH:mm",
+            java.util.Locale.forLanguageTag("hu-HU")
+        )
+
+        return try {
+            OffsetDateTime.parse(raw)
+                .atZoneSameInstant(java.time.ZoneId.systemDefault())
+                .format(formatter)
+        } catch (_: java.time.format.DateTimeParseException) {
+            try {
+                java.time.LocalDateTime.parse(raw)
+                    .atOffset(java.time.ZoneOffset.UTC)
+                    .atZoneSameInstant(java.time.ZoneId.systemDefault())
+                    .format(formatter)
+            } catch (_: java.time.format.DateTimeParseException) {
+                raw
+            }
+        }
+    }
+	private fun parseStartedAt(raw: String): String? {
+        val formatter = DateTimeFormatter.ofPattern(
+            "uuuu.MM.dd. HH:mm",
+            java.util.Locale.forLanguageTag("hu-HU")
+        ).withResolverStyle(
+            java.time.format.ResolverStyle.STRICT
+        )
+
+        return try {
+            val localDateTime = java.time.LocalDateTime.parse(
+                raw.trim(), formatter
+            )
+
+            val zone = java.time.ZoneId.systemDefault()
+            val offsets = zone.rules.getValidOffsets(localDateTime)
+
+            if (offsets.size != 1) {
+                return null
+            }
+
+            localDateTime.atOffset(offsets[0])
+                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+
+        } catch (_: java.time.format.DateTimeParseException) {
+            null
+        }
+    }
+	private fun errorMessage(error: Throwable): String {
+        return when (error) {
+            is ApiException -> when (error.code) {
+                400 -> error.message.takeIf {
+                    it.isNotBlank() && it != "HTTP 400"
+                } ?: "Érvénytelen adatok. Ellenőrizd a megadott értékeket."
+
+                401 -> "A bejelentkezés sikertelen vagy a munkamenet lejárt."
+                403 -> "Nincs jogosultságod ehhez a művelethez."
+                404 -> "A kért adat vagy szolgáltatás nem található."
+                409 -> "A művelet ütközik egy már meglévő adattal."
+                429 -> "Túl sok kérés. Próbáld újra később."
+                500 -> "Belső szerverhiba történt."
+                502, 503, 504 -> "A szolgáltatás jelenleg nem elérhető."
+                else -> "A művelet sikertelen (HTTP ${error.code})."
+            }
+
+            is java.net.SocketTimeoutException ->
+                "A szerver nem válaszolt időben. Próbáld újra."
+
+            is java.net.UnknownHostException,
+            is java.net.ConnectException,
+            is java.net.SocketException ->
+                "Hálózati hiba. Ellenőrizd az API kapcsolatát."
+
+            is javax.net.ssl.SSLException ->
+                "Nem sikerült biztonságos kapcsolatot létrehozni."
+
+            else -> "Váratlan hiba történt. Próbáld újra."
+        }
+    }
     private fun <T> io(task: () -> T, onFailure: ((Throwable) -> Unit)? = null, onSuccess: (T) -> Unit) {
         spinner.visibility = View.VISIBLE
         executor.execute {
@@ -153,10 +235,7 @@ class MainActivity : Activity() {
                 spinner.visibility = View.GONE
                 result.onSuccess(onSuccess).onFailure { error ->
                     if (onFailure != null) { onFailure(error); return@onFailure }
-                    val text = if (error is ApiException && error.code == 404) {
-                        "HTTP 404 – a kért API-végpont vagy adat nem található. Ellenőrizd a telepített egykulcsos API/OmegaAI verziót."
-                    } else (error.message ?: "Ismeretlen hálózati hiba")
-                    alert("Hiba", text)
+                    alert("Hiba", errorMessage(error))
                 }
             }
         }
@@ -175,8 +254,16 @@ class MainActivity : Activity() {
         apiAddress = address
         prefs.edit().putString("apiAddress", address).apply()
         true
-    } catch (e: Exception) { alert("Hibás cím", e.message ?: "Hibás API-alapcím"); false }
-
+    } catch (e: java.net.URISyntaxException) {
+        alert("Hibás cím", "A kiszolgálócím formátuma érvénytelen.")
+        false
+    } catch (e: IllegalArgumentException) {
+        alert("Hibás cím", e.message ?: "Hibás API-alapcím.")
+        false
+    } catch (e: Exception) {
+        alert("Hiba", "Nem sikerült beállítani az API címét.")
+        false
+	}
     private fun showLogin() {
         val content = screen("Bejelentkezés", "Közvetlen kapcsolat a .NET 10 MeetingNotesAPI-hoz – e-mail és jelszó.", false)
         val form = card(content)
@@ -202,7 +289,7 @@ class MainActivity : Activity() {
                 pass.setText("")
                 email = result.optString("email", address)
                 client.clearCsrf() // Új bejelentkezéshez új antiforgery-token szükséges.
-                toast("Sikeres bejelentkezés")
+                toast("Sikeres bejelentkezés.")
                 showMeetings()
             }
         }
@@ -236,7 +323,7 @@ class MainActivity : Activity() {
                 count++
                 val row = card(results)
                 addLabel(row, job.optString("title", "Megbeszélés"), 16f, true)
-                addLabel(row, job.optString("time") + "  ·  " + id, 12f, false, muted)
+                addLabel(row, formatDate(job.optString("time")) + "  ·  " + id, 12f, false, muted)
                 action(row, "Megnyitás") { showJob(id) }
                 action(row, "Törlés", true) { deleteJob(id) }
             }
@@ -251,9 +338,9 @@ class MainActivity : Activity() {
                     confirm("Régi bejegyzés", "A szerver nem tudta törölni (HTTP ${error.code}). Csak ezen a telefonon elrejtsük? A szerver adatai ettől nem törlődnek.") {
                         hideLocally(id)
                     }
-                } else alert("A törlés sikertelen", error.message ?: "Ismeretlen hiba")
+                } else alert("A törlés sikertelen", errorMessage(error))
             }) {
-                toast("Szerveres törlés kész")
+                toast("A megbeszélés sikeresen törölve.")
                 showMeetings()
             }
         }
@@ -270,18 +357,18 @@ class MainActivity : Activity() {
         action(content, "Beszélőnevek szerkesztése") { showSpeakerNames(id) }
         action(content, "Összesítő újragenerálása") {
             confirm("Új összesítő", "A jóváhagyott beszélőnevekkel új Qwen-összesítőt készítünk?") {
-                io({ client.post("/meetings/${encode(id)}/regenerate-summary") }) { toast("Újragenerálás elindult"); showJob(id) }
+                io({ client.post("/meetings/${encode(id)}/regenerate-summary") }) { toast("Az összesítő újragenerálása elindult."); showJob(id) }
             }
         }
         action(content, "Összesítő folytatása") {
             io({ client.post("/meetings/${encode(id)}/resume-summary") }) {
-                toast("Folytatás sorba állítva")
+                toast("Az összesítő folytatása várólistára került.")
                 showJob(id)
             }
         }
         action(content, "Feldolgozás megszakítása") {
             confirm("Megszakítás", "Biztosan megszakítod a feladatot?") {
-                io({ client.post("/meetings/${encode(id)}/cancel") }) { toast("Megszakítás elküldve"); showJob(id) }
+                io({ client.post("/meetings/${encode(id)}/cancel") }) { toast("A megszakítási kérés elküldve."); showJob(id) }
             }
         }
         action(content, "Megbeszélés törlése", true) { deleteJob(id) }
@@ -325,7 +412,7 @@ class MainActivity : Activity() {
                     if (newName.isNotEmpty()) names.put(speaker, newName)
                 }
                 io({ client.putJson("/meetings/${encode(jobId)}/speaker-names", JSONObject().put("names", names)) }) {
-                    toast("Beszélőnevek mentve")
+                    toast("A beszélőnevek sikeresen mentve.")
                     showJob(jobId)
                 }
             }
@@ -345,8 +432,21 @@ class MainActivity : Activity() {
     private fun showUpload() {
         val content = screen("Új megbeszélés", "Hangfeltöltés, Whisper, beszélőszétválasztás és Qwen.")
         val form = card(content)
-        val title = field(form, "Megbeszélés címe", "Megbeszélés – " + OffsetDateTime.now().toLocalDate())
-        val date = field(form, "Kezdés (ISO 8601)", OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+        val now = OffsetDateTime.now()
+
+        val title = field(
+            form,
+            "Megbeszélés címe",
+            "Megbeszélés – " + now.format(
+                DateTimeFormatter.ofPattern("uuuu.MM.dd.")
+            )
+        )
+
+        val date = field(
+            form,
+            "Kezdés (ÉÉÉÉ.HH.NN. óó:pp)",
+            formatDate(now.toString())
+        )
         val diarize = CheckBox(this).apply { text = "Beszélők elkülönítése (pyannote)"; isChecked = true }
         val summarize = CheckBox(this).apply { text = "Magyar összesítő (Qwen)"; isChecked = true }
         form.addView(diarize)
@@ -355,16 +455,30 @@ class MainActivity : Activity() {
         action(form, "MP3 / WAV / M4A kiválasztása") { pickAudio("meeting") }
         action(form, "Feldolgozás indítása") {
             val chosen = selectedAudio
-            if (chosen == null) { alert("Hangfájl", "Előbb válassz egy hangot."); return@action }
+            if (chosen == null) { alert("Hangfájl", "Először válassz ki egy hangfájlt."); return@action }
             if (title.text.toString().isBlank()) { alert("Cím", "A cím nem lehet üres."); return@action }
-            val fields = mapOf("title" to title.text.toString().trim(), "startedAt" to date.text.toString().trim(),
-                "diarize" to diarize.isChecked.toString(), "summarize" to summarize.isChecked.toString())
+            val startedAt = parseStartedAt(date.text.toString())
+
+            if (startedAt == null) {
+                alert(
+                    "Hibás dátum",
+                    "Adj meg érvényes, egyértelmű helyi időpontot! Például: 2026.11.25. 14:30"
+                )
+                return@action
+            }
+
+            val fields = mapOf(
+                "title" to title.text.toString().trim(),
+                "startedAt" to startedAt,
+                "diarize" to diarize.isChecked.toString(),
+                "summarize" to summarize.isChecked.toString()
+            )
             io({ client.upload("/meetings", fileName(chosen), contentResolver.getType(chosen) ?: "application/octet-stream", fields) {
                 contentResolver.openInputStream(chosen) ?: error("A kiválasztott fájl nem olvasható.")
             }.obj() }) { response ->
                 selectedAudio = null
                 val id = response.optString("id", "")
-                if (id.isNotBlank()) { toast("Feladat létrehozva"); showJob(id) }
+                if (id.isNotBlank()) { toast("A feldolgozási feladat sikeresen létrejött."); showJob(id) }
                 else { toast("A szerver nem adott feladatazonosítót"); showMeetings() }
             }
         }
@@ -386,7 +500,7 @@ class MainActivity : Activity() {
                 client.postJson("/people", JSONObject().put("name", name.text.toString().trim())
                     .put("organization", org.text.toString().trim()).put("position", pos.text.toString().trim())
                     .put("electedPosition", elected.text.toString().trim()))
-            }) { toast("Személy mentve"); showPeople() }
+            }) { toast("A személy sikeresen mentve."); showPeople() }
         }
         val list = card(content)
         addLabel(list, "Személyek betöltése…", 14f, false, muted)
@@ -404,7 +518,7 @@ class MainActivity : Activity() {
                 action(row, "Hangminták") { showSamples(id, personName) }
                 action(row, "Személy és hangminták törlése", true) {
                     confirm("Végleges törlés", "Töröljük $personName személyt az összes hangmintájával? Nem vonható vissza.") {
-                        io({ client.delete("/people/${encode(id)}") }) { toast("Személy törölve"); showPeople() }
+                        io({ client.delete("/people/${encode(id)}") }) { toast("A személy sikeresen törölve."); showPeople() }
                     }
                 }
             }
@@ -429,7 +543,7 @@ class MainActivity : Activity() {
             val fields = mapOf("consentConfirmed" to "true", "consentNote" to note.text.toString().trim())
             io({ client.upload("/people/${encode(personId)}/samples", fileName(chosen), contentResolver.getType(chosen) ?: "application/octet-stream", fields) {
                 contentResolver.openInputStream(chosen) ?: error("Nem olvasható a hangminta.")
-            } }) { selectedSample = null; toast("Hangminta felvétele elindítva"); showSamples(personId, name) }
+            } }) { selectedSample = null; toast("A hangminta feldolgozása elindult."); showSamples(personId, name) }
         }
         val listing = card(content)
         addLabel(listing, "Minták betöltése…", 13f, false, muted)
@@ -444,7 +558,7 @@ class MainActivity : Activity() {
                 action(row, "Hangminta törlése", true) {
                     confirm("Hangminta törlése", "Biztosan törlöd ezt a hangmintát?") {
                         io({ client.delete("/people/${encode(personId)}/samples/${encode(id)}") }) {
-                            toast("Hangminta törölve"); showSamples(personId, name)
+                            toast("A hangminta sikeresen törölve."); showSamples(personId, name)
                         }
                     }
                 }
